@@ -1,0 +1,14 @@
+.DS_Store
+*.app/
+*.zip
+*.sig
+*.p12
+*.pfx
+*.key
+*.csr
+*.pem
+!release/Bishwaa.pem
+previews/
+Paperleaf.iconset/
+.build/
+DerivedData/
