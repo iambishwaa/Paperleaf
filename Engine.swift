@@ -15,9 +15,13 @@ struct Options: Codable {
   var enabled = true, battery = false, lamp = false, nightOnly = false, art = false,
     separate = false, shortcuts = false, fade = true, sound = false
   var mode = 0, day = 420, night = 1140, schedule = 0, start = 540, end = 1020, policy = 0
-  var selected = [0, 4], intensity = Array(repeating: 32, count: 18), pins = [0, 1, 2, 4]
+  var selected = [0, 4], intensity = Array(repeating: 24, count: 18), pins = [0, 1, 2, 4]
   var disabled = [String](), apps = [String: String]()
   var light = presets[0], source = 0, idle = 5, scene = 0, frame = 0, mat = 5
+  // Optional for preferences stored by 1.0.
+  var lightDim: Int?, darkDim: Int?
+  var pureBlack: Bool?
+  func dimming(_ profile: Int) -> Int { (profile == 0 ? lightDim : darkDim) ?? 0 }
   var until = Date.distantPast
   var bindings = ["P", "I", "T", "O", "S", "K", "J"]
 }
@@ -160,7 +164,8 @@ final class Engine: ObservableObject {
     if !o.enabled {
       state = "Off"
     } else if o.until > now {
-      state = "Snoozed · \(Int(ceil(o.until.timeIntervalSince(now)/60))) min"
+      let left = o.until.timeIntervalSince(now)
+      state = left < 60 ? "Paused · \(Int(ceil(left)))s" : "Snoozed · \(Int(ceil(left/60))) min"
     } else if o.battery && battery {
       state = "On battery"
     } else if (o.schedule == 1 && !evening) || (o.schedule == 2 && !between(time, o.start, o.end)) {
@@ -188,7 +193,7 @@ final class Engine: ObservableObject {
         paper: k, strength: o.intensity[p * 9 + k],
         lamp: o.lamp && (!o.nightOnly || p == 1) ? o.light : [], source: o.source,
         scene: gallery ? (o.scene + (o.separate ? i : 0)) % scenes.count : -1, frame: o.frame,
-        mat: o.mat)
+        mat: o.mat, dim: o.dimming(p), pureBlack: o.pureBlack ?? false)
       if l != v.look { v.look = l }
       if !w.isVisible {
         let animate = o.fade && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion

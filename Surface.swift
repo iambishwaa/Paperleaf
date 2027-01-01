@@ -21,53 +21,107 @@ func ink(_ n: Int) -> NSColor {
 
 enum Grain {
   static let tiles = papers.indices.map { make($0) }
-  static func make(_ i: Int) -> NSImage {
-    let n = 512
+  // One sample per backing pixel. Keep the preview and gallery in grayscale.
+  private static let masks = NSCache<NSNumber, NSImage>()
+  static func mask(_ paper: Int, scale: Int, pureBlack: Bool) -> NSImage {
+    let key = NSNumber(value: (scale * papers.count + paper) * 2 + (pureBlack ? 1 : 0))
+    if let cached = masks.object(forKey: key) { return cached }
+    let image = make(paper, maskScale: scale, pureBlack: pureBlack)
+    masks.countLimit = 6
+    masks.setObject(image, forKey: key)
+    return image
+  }
+  static func make(_ i: Int, maskScale: Int? = nil, pureBlack: Bool = false) -> NSImage {
+    // Define the paper in points. Each display samples the same continuous
+    // surface, including the shape of each fibre, at its own backing scale.
+    let period = 256
+    let scale = maskScale ?? 2
+    let n = period * scale
     let rep = NSBitmapImageRep(
       bitmapDataPlanes: nil, pixelsWide: n, pixelsHigh: n, bitsPerSample: 8, samplesPerPixel: 4,
       hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: n * 4,
       bitsPerPixel: 32)!
     var seed = UInt64(i + 1)
-    func noise() -> Double {
+    let random = (0..<(period * period)).map { _ -> Double in
       seed = seed &* 6_364_136_223_846_793_005 &+ 1
-      return Double(seed >> 32) / 4_294_967_296 - 0.5
+      return Double(seed >> 32) / 2_147_483_648 - 1
     }
-    let g = (0..<n * n).map { _ in noise() }
-    func field(_ x: Int, _ y: Int, _ w: Int, _ h: Int) -> Double {
-      let a = x / w
-      let b = y / h
-      let u = Double(x % w) / Double(w)
-      let v = Double(y % h) / Double(h)
-      func val(_ p: Int, _ q: Int) -> Double { g[(p % (n / w)) + n * (q % (n / h))] }
-      return (val(a, b) * (1 - u) + val(a + 1, b) * u) * (1 - v)
-        + (val(a, b + 1) * (1 - u) + val(a + 1, b + 1) * u) * v
+    // Smooth interpolation and periodic boundaries avoid isolated sparkles
+    // and visible edges. Each octave uses a different part of the field.
+    func field(_ x: Double, _ y: Double, _ w: Int, _ h: Int, _ salt: Int) -> Double {
+      let fx = x / Double(w)
+      let fy = y / Double(h)
+      let a = Int(floor(fx))
+      let b = Int(floor(fy))
+      let dx = fx - floor(fx)
+      let dy = fy - floor(fy)
+      let u = dx * dx * (3 - 2 * dx)
+      let v = dy * dy * (3 - 2 * dy)
+      func val(_ x: Int, _ y: Int) -> Double {
+        let col = (x & (period / w - 1)) + salt * 97
+        let row = (y & (period / h - 1)) + salt * 61
+        return random[(col & 255) + (row & 255) * period]
+      }
+      let top = val(a, b) * (1 - u) + val(a + 1, b) * u
+      let bottom = val(a, b + 1) * (1 - u) + val(a + 1, b + 1) * u
+      return top * (1 - v) + bottom * v
     }
+    let phase = Double.pi * 2 / Double(period)
+    let pixels = rep.bitmapData!
     for y in 0..<n {
       for x in 0..<n {
-        let f = noise()
-        let a = Double(x) * Double.pi / 256
-        let b = Double(y) * Double.pi / 256
-        var z = f * 85
+        let px = (Double(x) + 0.5) / Double(scale)
+        let py = (Double(y) + 0.5) / Double(scale)
+        let warp = field(px, py, 8, 8, 1)
+        let a = px + 1.4 * field(px, py, 16, 16, 2)
+        let b = py + 1.1 * warp
+        // Shear local axes in opposite directions to break up the square
+        // interpolation grid. Integer shears wrap at the tile boundary.
+        let fine = field(a + b, b, 2, 2, 3)
+        let slant = field(a, b - a, 2, 2, 9)
+        let body = field(a, b - a, 4, 4, 4)
+        let strand = field(a, b + sin(a * phase * 4), 8, 1, 5)
+        let cross = field(a + sin(b * phase * 5), b, 1, 8, 6)
+        let z: Double
         switch i {
-        case 0: z = f * 134 + field(x, y, 4, 4) * 48
-        case 1: z += 38 * sin(a * 128) + 31 * cos(b * 128) + field(x, y, 1, 32) * 64
-        case 2: z += field(x, y, 32, 2) * 87 + field(x, y, 8, 8) * 46
-        case 3: z += sin(a * 64) * cos(b * 64) * 88 + field(x, y, 2, 16) * 66
-        case 4: z = f * 64 + field(x, y, 2, 2) * 31
-        case 5: z += field(x, y, 4, 4) * 122 + field(x, y, 16, 16) * 65
-        case 6: z += sin(b * 64) * 40 + (x % 64 < 2 ? -54 : 0) + field(x, y, 64, 1) * 65
-        case 7: z += field(x + (Int(5 * sin(b * 4)) + 8), y, 4, 64) * 126 + field(x, y, 1, 16) * 75
-        default: z += 40 * sin(b * 16 + 3 * sin(a * 4) + sin(a * 9)) + field(x, y, 8, 2) * 71
+        case 0:
+          z = 0.29 * fine + 0.26 * slant + 0.32 * strand + 0.13 * cross + 0.20 * body + 0.12 * warp
+        case 1: z = 0.48 * strand + 0.50 * cross + 0.18 * fine + 0.17 * warp
+        case 2: z = 0.64 * field(a, b, 16, 2, 7) + 0.25 * fine + 0.18 * cross
+        case 3:
+          let weave = sin(a * phase * 56) * cos(b * phase * 56)
+          z = 0.45 * weave + 0.32 * strand + 0.31 * cross + 0.22 * fine
+        case 4: z = 0.36 * body + 0.25 * fine + 0.14 * warp
+        case 5: z = 0.5 * body + 0.34 * fine + 0.30 * warp + 0.2 * cross
+        case 6: z = 0.25 * sin(py * phase * 32) + 0.49 * strand + 0.25 * fine + 0.17 * body
+        case 7: z = 0.56 * field(a, b, 2, 16, 8) + 0.32 * cross + 0.25 * fine
+        default:
+          z =
+            0.21 * sin(b * phase * 12 + 2 * sin(a * phase * 3)) + 0.42 * body + 0.37 * strand + 0.19
+            * fine
         }
-        let p = rep.bitmapData! + 4 * (y * n + x)
-        let c = UInt8(clamping: Int(134 + z))
-        p[0] = c
-        p[1] = c
-        p[2] = c
-        p[3] = 255
+        let p = pixels + 4 * (y * n + x)
+        let relief = tanh(z * 1.65)
+        if maskScale != nil {
+          // Opacity controls the white point. A much smaller, bounded
+          // neutral reflection models the raised fibres in dark areas.
+          let lift = pureBlack ? 0.0 : max(0, 0.040 + 0.076 * relief)
+          let opacity = 0.38 - 0.115 * relief
+          let value = UInt8((255 * lift).rounded())
+          p[0] = value
+          p[1] = value
+          p[2] = value
+          p[3] = UInt8((255 * opacity).rounded())
+        } else {
+          let value = UInt8(150 + 88 * relief)
+          p[0] = value
+          p[1] = value
+          p[2] = value
+          p[3] = 255
+        }
       }
     }
-    rep.size = NSSize(width: 256, height: 256)
+    rep.size = NSSize(width: n / scale, height: n / scale)
     let img = NSImage(size: rep.size)
     img.addRepresentation(rep)
     return img
@@ -75,6 +129,8 @@ enum Grain {
 }
 struct Look: Equatable {
   var paper: Int, strength: Int, lamp: [Int], source: Int, scene: Int, frame: Int, mat: Int
+  var dim = 0
+  var pureBlack = false
 }
 class Surface: NSView {
   var look: Look! { didSet { needsDisplay = true } }
@@ -120,9 +176,26 @@ class Surface: NSView {
       c.restoreGState()
     }
     c.saveGState()
-    c.setAlpha(l.scene >= 0 ? 0.115 : Double(l.strength) * 0.0034)
-    NSColor(patternImage: Grain.tiles[l.paper]).setFill()
-    bounds.fill()
+    if l.scene >= 0 {
+      c.setAlpha(0.115)
+      NSColor(patternImage: Grain.tiles[l.paper]).setFill()
+      bounds.fill()
+    } else {
+      if l.dim > 0 {
+        c.setFillColor(gray: 0, alpha: Double(l.dim) / 100)
+        c.fill(bounds)
+      }
+      if l.strength > 0 {
+        let scale = min(2, max(1, Int(hypot(c.ctm.a, c.ctm.b).rounded())))
+        let tile = Grain.mask(l.paper, scale: scale, pureBlack: l.pureBlack)
+        c.interpolationQuality = .none
+        // Leave room for small changes at reading intensities.
+        let x = Double(l.strength) / 100
+        c.setAlpha(0.34 * x / (0.74 + 0.26 * x))
+        NSColor(patternImage: tile).setFill()
+        bounds.fill()
+      }
+    }
     c.restoreGState()
     if !l.lamp.isEmpty && l.scene < 0 {
       let t = Double(l.lamp[0]) / 100

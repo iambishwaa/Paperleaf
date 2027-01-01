@@ -18,7 +18,7 @@ macOS 14 or later · Apple silicon and Intel · MIT license · No account, ads o
 
 1. Download **Paperleaf-universal.zip** from [Releases](https://github.com/iambishwaa/Paperleaf/releases/latest). The source code archives are for building the app yourself.
 2. [Check the signature](release/VERIFY.md), unzip the archive, then drag **Paperleaf.app** into Applications and open it.
-3. Click the **leaf in the menu bar**. Choose **Pulp** for a fine grain or **Linen** for a visible weave. Start around 25% and adjust while reading a familiar page.
+3. Click the **leaf in the menu bar**. Choose **Pulp** for a fine grain or **Linen** for a visible weave. Start with **Grain intensity** around 25% and **Extra dimming** at 0%. Adjust while reading a familiar page.
 4. Right-click the leaf to compare the effect on and off. **Hide** closes the controls and keeps the effect running. **Quit** removes the overlay.
 
 > **First launch** — Paperleaf is ad-hoc signed and has no Apple notarization. macOS may block the downloaded app. If you trust the release and have verified it, follow [Apple’s guidance for opening a specific app](https://support.apple.com/en-us/102445). You can also build it locally.
@@ -32,7 +32,7 @@ macOS 14 or later · Apple silicon and Intel · MIT license · No account, ads o
 | Read at night | In **Lamp**, choose one of six presets. Adjust the light source, warmth, spread and edge dimming. Enable **Only for the dark profile** if desired. |
 | Set my own hours | Set **Day** and **Night** in **Rules**, then select **Day and night** in **Paper**. **Rules → Run** separately controls when the effect is enabled, including overnight hours. |
 | Keep colors accurate in an editor | In **Rules**, add the editor and choose **Pause in listed apps**. The frontmost app controls all enabled displays. To keep one monitor clear permanently, deselect it under **Displays**. |
-| Take a screenshot or share my screen | Choose **Snooze** for 1–60 minutes. The texture and lamp can appear in captures. |
+| Take a screenshot or share my screen | Click **Clear 20s** while active to hide the panel and both effects, then use your normal screenshot shortcut. For longer captures choose **Snooze** for 1–60 minutes. Other captures can include the overlay. |
 | Save battery or launch at login | Scroll through **Rules** to enable either option. Both start off. |
 | Show art while idle | Pick a landscape, frame, mat width and idle time in **Gallery**. Move the pointer and wait for the art to clear before clicking. Clicks pass through, and the gallery does not lock your Mac. |
 
@@ -51,7 +51,7 @@ Enable shortcuts in **Keys**. They work across apps. Change the letter if anothe
 
 ## How it works and what it can see
 
-Paperleaf draws a transparent, click-through window on each selected display. A repeating grayscale texture softens whites and lifts blacks. At 32% intensity the texture is about 11% opaque. The lamp adds a separate color gradient, so setting grain to zero leaves an enabled lamp on.
+Paperleaf draws a transparent, click-through window on each selected display. **Balanced** uses small highlights on the grain peaks and shading in the valleys. This keeps texture visible on dark pages with a small increase in average brightness on pure black. **Pure black** only darkens pixels, so solid black stays flat. The Shadows setting applies to both profiles. The renderer samples the texture at the backing resolution of each display. Extra dimming adds a uniform 0–20% shade, saved separately for the light and dark profiles. The optional lamp adds a separate color gradient that can brighten shadows. Use Pure black with the lamp off to preserve black.
 
 **The default profile works without Screen Recording permission.** Settings and app rules stay on your Mac. Paperleaf has no analytics or cloud service.
 

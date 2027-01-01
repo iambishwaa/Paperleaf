@@ -61,6 +61,16 @@ struct Panel: View {
             }
           }.frame(width: 98).disabled(!e.o.enabled)
         }
+        if e.status == "Active" {
+          Button {
+            e.o.until = Date().addingTimeInterval(20)
+            NSApp.keyWindow?.orderOut(nil)
+          } label: {
+            Label("Clear 20s", systemImage: "camera")
+          }
+          .help(
+            "Hide the panel and overlay for 20 seconds, then use your usual screenshot shortcut.")
+        }
         Spacer()
         Button("Hide") { NSApp.keyWindow?.orderOut(nil) }.keyboardShortcut(.cancelAction)
         Button("Quit") { NSApp.terminate(nil) }.keyboardShortcut("q")
@@ -118,7 +128,20 @@ struct Panel: View {
           if e.o.pins.contains(k) { e.o.pins.removeAll { $0 == k } } else { e.o.pins.append(k) }
         }.disabled(e.o.pins.count >= 4 && !e.o.pins.contains(e.index))
       }
-      slider("Intensity", $e.o.intensity[e.slot])
+      Picker(
+        "Shadows", selection: Binding(get: { e.o.pureBlack ?? false }, set: { e.o.pureBlack = $0 })
+      ) {
+        Text("Balanced").tag(false)
+        Text("Pure black").tag(true)
+      }.pickerStyle(.segmented).help("Applies to both light and dark profiles")
+      slider("Grain intensity", $e.o.intensity[e.slot])
+      slider(
+        "Extra dimming",
+        Binding(
+          get: { e.o.dimming(e.dark) },
+          set: { amount in
+            if e.dark == 0 { e.o.lightDim = amount } else { e.o.darkDim = amount }
+          }), max: 20)
       LazyVGrid(
         columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10
       ) {
@@ -134,7 +157,7 @@ struct Panel: View {
                 if e.o.pins.contains(i) { Image(systemName: "pin.fill").font(.caption) }
               }.padding(7).background(e.index == i ? green : Color.white.opacity(0.83))
                 .foregroundStyle(e.index == i ? .white : green)
-            }.frame(height: 65).clipShape(RoundedRectangle(cornerRadius: 10))
+            }.frame(height: 54).clipShape(RoundedRectangle(cornerRadius: 10))
               .overlay(
                 RoundedRectangle(cornerRadius: 10).stroke(
                   e.index == i ? green : Color.black.opacity(0.12), lineWidth: e.index == i ? 2 : 1)
@@ -156,7 +179,9 @@ struct Panel: View {
         }
       } else {
         note(
-          "Each profile remembers its paper and the strength of each texture. Pin up to four favorites to keep them first."
+          (e.o.pureBlack ?? false)
+            ? "Black stays solid. Grain is strongest on bright areas. Turn off Lamp to keep black pure."
+            : "Balanced keeps a faint texture in shadows. Extra dimming changes the shade independently."
         )
       }
     }
@@ -321,7 +346,7 @@ struct Panel: View {
     Group {
       title("What the paper does")
       note(
-        "A translucent layer of gray grain softens bright whites and lifts deep blacks. The pattern breaks up flat areas. Try Pulp at 20–35% and compare it with the effect off. Reduce intensity if letters look less distinct."
+        "Balanced uses soft fibers with a small amount of reflected light simulated in shadows. Pure black only darkens pixels, so grain disappears on black. Shadows applies to both profiles. Lamp can add light in either mode."
       )
       title("Comfort and limits")
       note(
@@ -332,7 +357,7 @@ struct Panel: View {
         destination: URL(string: "https://uihc.org/health-topics/computer-vision-syndrome")!)
       title("Privacy and color")
       note(
-        "Paperleaf stores settings on this Mac. It has no analytics or account. Only the optional brightness profile samples pixels. The overlay passes clicks through and can appear in screenshots and screen sharing. Snooze before capturing or judging color."
+        "Paperleaf stores settings on this Mac. It has no analytics or account. Only the optional brightness profile samples pixels. The overlay passes clicks through and can appear in screenshots and screen sharing. Click Clear 20s before a screenshot, or Snooze for longer."
       )
       note(
         "Hide keeps the effect running. Click the menu-bar leaf to reopen. Right-click it to toggle the effect. Quit removes all layers."
