@@ -7,7 +7,7 @@
 *.key
 *.csr
 *.pem
-!release/Bishwaa.pem
+!release/Bishwaa-public-key.pem
 previews/
 Paperleaf.iconset/
 .build/
